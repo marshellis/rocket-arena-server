@@ -121,6 +121,7 @@ function client(name,car,query='',port=PORT){
   J.send({k:'d',c:link.c,p:{t:'hello'}});ok((await H.wait('d'))?.p.t==='hello','guest to host');
   H.send({k:'d',c:link.c,p:{t:'start'}});ok((await J.wait('d'))?.p.t==='start','host to guest');
   S.send({k:'d',c:link.c,p:{t:'spy'}});S.send({k:'bye',c:link.c});ok((await H.wait('d',200))===null&&(await H.wait('bye',50))===null,'a third player cannot write into or close a link');
+  const T=await peer('trollfight-v1-BCDF');ok((await T.wait('open'))?.id==='trollfight-v1-BCDF','Trollfight codes are let in');T.ws.close();
   J.ws.close();ok((await H.wait('bye'))?.c===link.c,'the host is told when the guest goes');
   H.ws.close();await sleep(50);const again=await peer('netrally-v1-ABCD');ok((await again.wait('open'))!==null,'the id is free again');again.ws.close();S.ws.close();
 
