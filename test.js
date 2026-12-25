@@ -29,8 +29,8 @@ function client(name,car,query='',port=PORT){
   ok((await A.wait('queued'))!==null,'first player is queued');
   B.send({t:'queue',name:'Bob',car:'tank'});
   const ma=await A.wait('matched'),mb=await B.wait('matched');
-  ok(ma&&ma.role==='host'&&ma.opp.name==='BOB'&&ma.opp.car==='tank','waiting player becomes HOST and sees opponent');
-  ok(mb&&mb.role==='guest'&&mb.opp.name==='ALICE','joiner becomes GUEST');
+  ok(ma&&ma.role==='host'&&/^PLAYER \d+$/.test(ma.opp.name)&&ma.opp.car==='tank','waiting player becomes HOST and sees opponent');
+  ok(mb&&mb.role==='guest'&&/^PLAYER \d+$/.test(mb.opp.name),'joiner becomes GUEST');
   ok(ma.maps.length===3,'3 maps offered');
   A.send({t:'vote',map:'neon'});
   ok((await B.wait('voted'))!==null,'opponent is told a vote came in');
@@ -57,7 +57,7 @@ function client(name,car,query='',port=PORT){
    O.send({t:'queue',name:'Old'});await O.wait('queued');                       // no ver = the older page
    N.send({t:'queue',name:'New',ver:2});
    const m1=await O.wait('matched'),m2=await N.wait('matched');
-   ok(m1&&m2&&m1.opp.name==='NEW'&&m2.opp.name==='OLD','an older page and a newer page ARE paired (the newer one falls back gracefully)');
+   ok(m1&&m2&&m1.opp.name!==m2.opp.name,'an older page and a newer page ARE paired (the newer one falls back gracefully)');
    O.ws.close();N.ws.close();}
 
   /* ---------------- family game pass ---------------- */
@@ -69,7 +69,8 @@ function client(name,car,query='',port=PORT){
   G.send({t:'queue',name:'Bob'});
   const mv=await V.wait('matched'),mg=await G.wait('matched');
   ok(mg&&mg.opp.name==='ZOE','opponent sees the name from the pass, not the browser-sent name');
-  ok(mv&&mv.opp.name==='BOB','guests keep the name they typed');
+  ok(mv&&/^PLAYER \d+$/.test(mv.opp.name),'a guest is "PLAYER n": the opponent never sees what they typed');
+  ok(!/zoe|bob|alice/i.test(out),'no names in the log');
   // pass for another room / wrong secret / tampered / expired / not a pass = a guest named from the queue message
   const bad=[['wrong room',pass('Eve',{room:'nexus'})],['wrong secret',sign({u:'Eve',room:'rocket-arena',exp:now()+60},'other')],
     ['tampered',pass('Eve').slice(0,-2)+'xx'],['expired',pass('Eve',{exp:now()-5})],['garbage','not-a-pass']];
@@ -101,6 +102,27 @@ function client(name,car,query='',port=PORT){
   ok(Q1.log.some(m=>m.t==='signin')&&Q1.code===4001,'GAME_PASS_REQUIRED=1 refuses a guest (signin, then close 4001)');
   ok(Q2.log.some(m=>m.t==='hello')&&Q2.code===null,'GAME_PASS_REQUIRED=1 lets a valid pass in');
   Q2.ws.close();V.ws.close();G.ws.close();P2.ws.close();
+
+  /* ---------------- relay for the two-player games ---------------- */
+  console.log('relay:');
+  const peer=async(id,origin='https://play.marshellis.com')=>{
+    const {WebSocket:W}=require('ws');const ws=new W('ws://127.0.0.1:'+PORT+'/peer'+(id?'?id='+id:''),{origin});const log=[],p={ws,log,code:null,send:o=>ws.send(JSON.stringify(o)),
+      wait:async(k,ms=2000)=>{const t0=Date.now();while(Date.now()-t0<ms){const i=log.findIndex(m=>m.k===k);if(i>=0)return log.splice(i,1)[0];await sleep(10);}return null;}};
+    ws.on('message',r=>log.push(JSON.parse(r)));ws.on('close',c=>{p.code=c;});await new Promise(r=>ws.on('open',r));return p;};
+  const H=await peer('netrally-v1-ABCD'),J=await peer(),S=await peer();
+  ok((await H.wait('open'))?.id==='netrally-v1-ABCD','a host gets the id it asks for');const jid=(await J.wait('open')).id;await S.wait('open');
+  const dup=await peer('netrally-v1-ABCD');ok((await dup.wait('err'))?.type==='unavailable-id','a second host with that id is refused');
+  const odd=await peer('anything-1');ok((await odd.wait('err'))?.type==='invalid-id','an id of no known game is refused');
+  const foreign=await peer('',"https://example.com");await sleep(100);ok(foreign.code===4003,'another website is refused');
+  J.send({k:'call',to:'netrally-v1-NONE',ref:1});ok((await J.wait('err'))?.type==='peer-unavailable','nobody there: peer-unavailable');
+  J.send({k:'call',to:'netrally-v1-ABCD',ref:2});const call=await H.wait('call'),link=await J.wait('link');
+  ok(call&&link&&call.c===link.c&&link.ref===2&&call.from===jid,'the two are linked');
+  ok(JSON.stringify(call).indexOf('127.0.0.1')<0&&Object.keys(call).sort().join()==='c,from,k','a player is told a random id and nothing else about the other');
+  J.send({k:'d',c:link.c,p:{t:'hello'}});ok((await H.wait('d'))?.p.t==='hello','guest to host');
+  H.send({k:'d',c:link.c,p:{t:'start'}});ok((await J.wait('d'))?.p.t==='start','host to guest');
+  S.send({k:'d',c:link.c,p:{t:'spy'}});S.send({k:'bye',c:link.c});ok((await H.wait('d',200))===null&&(await H.wait('bye',50))===null,'a third player cannot write into or close a link');
+  J.ws.close();ok((await H.wait('bye'))?.c===link.c,'the host is told when the guest goes');
+  H.ws.close();await sleep(50);const again=await peer('netrally-v1-ABCD');ok((await again.wait('open'))!==null,'the id is free again');again.ws.close();S.ws.close();
 
   A.ws.close();C.ws.close();D.ws.close();
   await sleep(200);
