@@ -1,4 +1,4 @@
-/* Relay for the arcade's small "play with a friend" games (Net Rally, Ragdoll Siege, Snowball Arena, Glass Bridge).
+/* Relay for the arcade's small "play with a friend" games (Net Rally, Ragdoll Siege, Snowball Arena, Trollfight, Glass Bridge).
  * They used to connect browsers straight to each other. Here both sides talk only to this server, so no player's network address
  * reaches another player or anybody else's server, and it works on every network. Page side: site/public/arcade/_sdk/peer-relay.js
  * in marshellis/game-generator. Nothing is saved or logged. Messages, all JSON:
@@ -6,7 +6,7 @@
  *   client -> {k:'call',to,ref,meta} | {k:'d',c,p} | {k:'bye',c}
  */
 const {randomBytes}=require('crypto');
-const ID=/^(netrally-v1|ragdollsiege-v1|snowarena-v2|mg-glassbridge)-[A-Za-z0-9-]{1,30}$/;
+const ID=/^(netrally-v1|ragdollsiege-v1|snowarena-v2|trollfight-v1|mg-glassbridge)-[A-Za-z0-9-]{1,30}$/;
 const ORIGINS=/^https:\/\/(play|games)\.marshellis\.com$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const MAX_PEERS=400,MAX_LINKS=16,PER_SEC=400;
 
