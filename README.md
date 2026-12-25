@@ -48,7 +48,7 @@ Same protocol as the other Marshellis room servers (`marshellis/game-generator` 
 byte-identical copy of `docs/room-kit/pass.js`). The game gets a pass with `mg.getPass('rocket-arena')` and connects to
 `wss://rocket-arena-server.fly.dev/?pass=<token>`. A verified player's name comes only from the pass; the client sends
 `{"type":"renew","pass":...}` about every 10 minutes; at expiry the server sends `{"type":"timeup"}` and closes with 4003.
-No pass, or no `GAME_PASS_SECRET` on the app = guest (the typed name is used). `GAME_PASS_REQUIRED=1` refuses guests (4001).
+No pass, or no `GAME_PASS_SECRET` on the app = guest ("PLAYER 12"; the typed name is ignored). `GAME_PASS_REQUIRED=1` refuses guests (4001).
 To turn on verified names and play-time limits: `fly secrets set GAME_PASS_SECRET=<same value as the site's Vercel env> -a rocket-arena-server`.
 
 ## Hosting (Fly.io, family setup)
@@ -59,3 +59,7 @@ https://marshellis.com/arcade/rocket-league.html and connects to `wss://rocket-a
 The machine sleeps when idle and wakes in a few seconds on the next connection. Keep it at ONE
 machine (`fly scale count 1`): matches live in memory.
 Health check: `https://rocket-arena-server.fly.dev/health`.
+
+## /peer: relay for the small two-player games
+`wss://rocket-arena-server.fly.dev/peer` passes messages between the players of Net Rally, Ragdoll Siege, Snowball Arena and Glass Bridge
+(`relay.js`; page side `_sdk/peer-relay.js` in game-generator). Only pages of our own site may use it. Nothing is saved or logged.
