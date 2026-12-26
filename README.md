@@ -44,17 +44,17 @@ node test.js     # checks queue → match → vote/tie → start → relay → l
   so it feels best on the same network or a low-ping connection.
 
 ## Family game pass
-Same protocol as the other Marshellis room servers (`marshellis/game-generator` -> `docs/game-pass.md`; `pass.js` is the
-byte-identical copy of `docs/room-kit/pass.js`). The game gets a pass with `mg.getPass('rocket-arena')` and connects to
+Same protocol as the other Marshellis room servers (`marshellis/game-generator` -> `docs/game-pass.md`; `kit/` comes
+from `marshellis/room-kit`: change it there). The game gets a pass with `mg.getPass('rocket-arena')` and connects to
 `wss://rocket-arena-server.fly.dev/?pass=<token>`. A verified player's name comes only from the pass; the client sends
 `{"type":"renew","pass":...}` about every 10 minutes; at expiry the server sends `{"type":"timeup"}` and closes with 4003.
 No pass, or no `GAME_PASS_SECRET` on the app = guest ("PLAYER 12"; the typed name is ignored). `GAME_PASS_REQUIRED=1` refuses guests (4001).
 To turn on verified names and play-time limits: `fly secrets set GAME_PASS_SECRET=<same value as the site's Vercel env> -a rocket-arena-server`.
 
 ## Hosting (Fly.io, family setup)
-This repo deploys to Fly.io (org `marshellis`, app `rocket-arena-server`) with
-`.github/workflows/deploy.yml` on every push to `main`, using the org-level `FLY_API_TOKEN` secret
-(this repo is public so it can read it). The game page lives at
+App `rocket-arena-server`, org `marshellis`. Merging to `main` tests, deploys when nobody is playing, and plays `flow.js` against the live server (going back if that fails). By hand, or when
+GitHub's free minutes for private repos are used up: `node <room-kit>/bin/deploy.mjs <this checkout>`. Never a bare `flyctl deploy`.
+The game page lives at
 https://marshellis.com/arcade/rocket-league.html and connects to `wss://rocket-arena-server.fly.dev`.
 The machine sleeps when idle and wakes in a few seconds on the next connection. Keep it at ONE
 machine (`fly scale count 1`): matches live in memory.

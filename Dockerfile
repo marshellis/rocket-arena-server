@@ -1,8 +1,9 @@
-FROM node:20-alpine
+FROM node:22-alpine
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
-COPY server.js pass.js relay.js ./
+COPY server.js relay.js ./
+COPY kit/ ./kit/
 ENV PORT=8080
 EXPOSE 8080
 CMD ["node", "server.js"]

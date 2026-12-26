@@ -10,7 +10,8 @@
  */
 const http=require('http'),fs=require('fs'),path=require('path'),os=require('os');
 const {WebSocketServer}=require('ws');
-const {identify,watchPass}=require('./pass');   // family game pass (docs/room-kit/pass.js in marshellis/game-generator)
+const {identify,watchPass}=require('./kit/pass');   // family game pass (master copy: marshellis/room-kit)
+const {health,queryOf,send,protect,listen}=require('./kit/server');
 const {createRelay}=require('./relay');           // /peer: the small two-player games of the arcade
 const ROOM='rocket-arena';                       // the room name the game asks mg.getPass() for
 
@@ -29,14 +30,15 @@ const server=http.createServer((req,res)=>{
     });
   }else if(url==='/health'){
     res.writeHead(200,{'Content-Type':'application/json'});
-    res.end(JSON.stringify({ok:true,online:wss.clients.size,waiting:waiting?1:0,matches:matches.size,peers:relay.size()}));
+    res.end(JSON.stringify(health(wss.clients.size+peers.clients.size,{online:wss.clients.size,waiting:waiting?1:0,matches:matches.size,peers:relay.size()})));
   }else{res.writeHead(404,{'Content-Type':'text/plain'});res.end('Not found');}
 });
 
 /* ---------------------------------------------------------------- websocket */
 const wss=new WebSocketServer({noServer:true,maxPayload:256*1024});
 const peers=new WebSocketServer({noServer:true,maxPayload:64*1024}),relay=createRelay();
-peers.on('connection',(ws,req)=>{ws.isAlive=true;ws.on('pong',()=>{ws.isAlive=true;});relay.connection(ws,req);});
+protect(wss,{beatMs:10000});protect(peers,{beatMs:10000});
+peers.on('connection',(ws,req)=>relay.connection(ws,req));
 server.on('upgrade',(req,socket,head)=>{
   const to=(req.url||'/').split('?')[0]==='/peer'?peers:wss;
   to.handleUpgrade(req,socket,head,ws=>to.emit('connection',ws,req));
@@ -45,7 +47,6 @@ let waiting=null;                 // socket waiting for an opponent (any page ve
 const matches=new Map();          // id -> match
 let nextId=1,guests=0;
 
-const send=(ws,obj)=>{if(ws&&ws.readyState===1){try{ws.send(JSON.stringify(obj));}catch(e){}}};
 const clean=(v,max)=>String(v==null?'':v).replace(/[^\w \-]/g,'').trim().slice(0,max);
 const online=()=>wss.clients.size;
 
@@ -92,18 +93,15 @@ function resolveVote(m){
 
 wss.on('connection',(ws,req)=>{
   // ?pass=<token> from the family platform. No/invalid pass = guest, or refused when GAME_PASS_REQUIRED=1.
-  const who=identify(new URL(req.url||'/','http://x').searchParams.get('pass'),process.env,Date.now()/1000,{room:ROOM});
+  const who=identify(queryOf(req).get('pass'),process.env,Date.now()/1000,{room:ROOM});
   if(!who){send(ws,{t:'signin'});ws.close(4001,'pass required');return;}
-  ws.isAlive=true;ws.gname='PLAYER '+(guests=guests%999+1);ws.pname=ws.gname;ws.pcar='striker';ws.match=null;
+  ws.gname='PLAYER '+(guests=guests%999+1);ws.pname=ws.gname;ws.pcar='striker';ws.match=null;
   ws.vname=null;                                   // name that came from a verified pass (the browser cannot change it)
   if(who.verified){
     ws.vname=clean(who.name,12).toUpperCase()||null;
     ws.watch=watchPass(ws,who,{room:ROOM,secret:process.env.GAME_PASS_SECRET,onTimeUp:()=>leaveEverything(ws,true)});
   }
-  ws.on('pong',()=>{ws.isAlive=true;});
-  ws.on('message',raw=>{
-    let msg;try{msg=JSON.parse(raw);}catch(e){return;}
-    if(!msg||typeof msg!=='object')return;
+  listen(ws,{},msg=>{
     if(msg.type==='renew'){if(ws.watch&&typeof msg.pass==='string')ws.watch.renew(msg.pass);return;}   // bad/foreign pass: ignored
     const m=ws.match;
     switch(msg.t){
@@ -130,13 +128,11 @@ wss.on('connection',(ws,req)=>{
     }
   });
   ws.on('close',()=>leaveEverything(ws,true));
-  ws.on('error',()=>{});
   send(ws,{t:'hello',online:online(),name:ws.vname,verified:!!who.verified});
 });
 
-// keep-alive + tell people in the queue how many are online
+// tell people in the queue how many are online
 setInterval(()=>{
-  for(const ws of [...wss.clients,...peers.clients]){if(!ws.isAlive){ws.terminate();continue;}ws.isAlive=false;try{ws.ping();}catch(e){}}
   if(waiting)send(waiting,{t:'online',online:online()});
 },10000);
 
