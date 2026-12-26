@@ -31,9 +31,16 @@ function send(ws, msg) {
   ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg));
 }
 
+// At most `max` people at once on one machine: the next one is refused (HTTP 400) before a socket exists.
+function limitSockets(wss, max = 400) {
+  const allowed = wss.shouldHandle.bind(wss);
+  wss.shouldHandle = (req) => wss.clients.size < max && allowed(req);
+}
+
 // Call once per WebSocketServer, BEFORE its own 'connection' handler: a socket error without a listener (one message
 // that is too big is enough) stops the whole server, also on a socket that is being refused.
-function protect(wss, { beatMs = 15000 } = {}) {
+function protect(wss, { beatMs = 15000, max } = {}) {
+  limitSockets(wss, max);
   wss.on('connection', (ws) => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -67,4 +74,4 @@ function listen(ws, { perSec = 1000 } = {}, onMessage) {
   });
 }
 
-module.exports = { health, queryOf, send, protect, listen, kitVersion, KIT, TOO_FAST_CLOSE_CODE };
+module.exports = { health, queryOf, send, protect, limitSockets, listen, kitVersion, KIT, TOO_FAST_CLOSE_CODE };
