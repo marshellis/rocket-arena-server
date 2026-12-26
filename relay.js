@@ -6,13 +6,13 @@
  *   client -> {k:'call',to,ref,meta} | {k:'d',c,p} | {k:'bye',c}
  */
 const {randomBytes}=require('crypto');
+const {queryOf,send}=require('./kit/server');
 const ID=/^(netrally-v1|ragdollsiege-v1|snowarena-v2|trollfight-v1|mg-glassbridge)-[A-Za-z0-9-]{1,30}$/;
 const ORIGINS=/^https:\/\/(play|games)\.marshellis\.com$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const MAX_PEERS=400,MAX_LINKS=16,PER_SEC=400;
 
 function createRelay({now=Date.now}={}){
   const peers=new Map(),links=new Map();let next=1;
-  const send=(ws,o)=>{if(ws.readyState===1){try{ws.send(JSON.stringify(o));}catch(e){}}};
   function drop(c,by){
     const l=links.get(c);if(!l)return;
     links.delete(c);l.a.links.delete(c);l.b.links.delete(c);
@@ -21,13 +21,13 @@ function createRelay({now=Date.now}={}){
   function connection(ws,req){
     if(!ORIGINS.test(req.headers.origin||''))return ws.close(4003,'origin');
     if(peers.size>=MAX_PEERS)return ws.close(1013,'full');
-    const want=new URL(req.url,'http://x').searchParams.get('id');
+    const want=queryOf(req).get('id');
     if(want!==null&&(!ID.test(want)||peers.has(want))){send(ws,{k:'err',type:ID.test(want)?'unavailable-id':'invalid-id'});return ws.close(4000,'id');}
     const me={id:want||'p'+randomBytes(9).toString('hex'),ws,links:new Set(),n:0,t:0};
     peers.set(me.id,me);send(ws,{k:'open',id:me.id});
     ws.on('message',raw=>{
       const s=Math.floor(now()/1000);if(s!==me.t){me.t=s;me.n=0;}
-      if(++me.n>PER_SEC)return;                         // a flood is dropped, not passed on
+      if(++me.n>PER_SEC){if(me.n>PER_SEC*5)ws.close(4008,'too fast');return;}   // a flood is dropped, not passed on
       let m;try{m=JSON.parse(raw);}catch(e){return;}
       if(!m||typeof m!=='object')return;
       if(m.k==='call'){
@@ -41,7 +41,6 @@ function createRelay({now=Date.now}={}){
       }else if(m.k==='bye'){const l=links.get(m.c);if(l&&(l.a===me||l.b===me))drop(m.c,me);}
     });
     ws.on('close',()=>{peers.delete(me.id);for(const c of [...me.links])drop(c,me);});
-    ws.on('error',()=>{});
   }
   return {connection,size:()=>peers.size};
 }

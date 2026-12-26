@@ -1,8 +1,8 @@
-// Marshellis game-pass kit for room servers (CommonJS, zero dependencies). Copy this file next to your
-// server; it supersedes the pass.js copies in hide-and-seek-server / battle-royale-server / galaga.
-// Protocol and usage: docs/game-pass.md and docs/room-kit/README.md. Keep the copies identical to this file.
+// Marshellis game-pass check for room servers (CommonJS, zero dependencies).
+// The master copy is marshellis/room-kit, folder kit/. Every server has that folder; never edit it there (README.md).
+// Protocol: docs/game-pass.md in marshellis/game-generator.
 //
-//   const { identify, watchPass } = require('./pass');
+//   const { identify, watchPass } = require('./kit/pass');
 //   const who = identify(url.searchParams.get('pass'), process.env, undefined, { room: 'nexus' });
 //   if (!who) return ws.close(4001, 'pass required');            // GAME_PASS_REQUIRED=1 and no valid pass
 //   const watch = watchPass(ws, who, { room: 'nexus', secret: process.env.GAME_PASS_SECRET });
