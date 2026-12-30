@@ -9,6 +9,9 @@ One small Node server that:
 - **relays** the match: the waiting player is the *host* (runs the physics), the joiner is the *guest*
   (sends inputs, receives smooth 30 Hz snapshots)
 
+Also on this server, for the games site: `/peer` (`relay.js`, five older two-player games) and `/room` (`rooms.js`, `mg.playTogether()` of every
+arcade game, the ones families make in the studio included; design: `docs/online-rooms.md` in marshellis/game-generator).
+
 ## Run
 
 ```bash

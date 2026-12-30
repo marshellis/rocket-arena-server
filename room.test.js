@@ -18,3 +18,8 @@ test('nothing sent to the relay stops the server', async () => {
   const s = await start();
   try { await abuse({ ...s, url: s.url + 'peer' }, { tooBig: 70 * 1024, origin: 'https://play.marshellis.com' }); } finally { s.stop(); }
 });
+
+test('nothing sent to a room stops the server', async () => {
+  const s = await start();
+  try { await abuse({ ...s, url: s.url + 'room?g=check&v=1&max=2' }, { tooBig: 20 * 1024, origin: 'https://games.marshellis.com' }); } finally { s.stop(); }
+});
