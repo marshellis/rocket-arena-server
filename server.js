@@ -13,6 +13,7 @@ const {WebSocketServer}=require('ws');
 const {identify,watchPass}=require('./kit/pass');   // family game pass (master copy: marshellis/room-kit)
 const {health,queryOf,send,protect,listen}=require('./kit/server');
 const {createRelay}=require('./relay');           // /peer: the small two-player games of the arcade
+const {createRooms}=require('./rooms');           // /room: mg.playTogether() of every arcade game
 const ROOM='rocket-arena';                       // the room name the game asks mg.getPass() for
 
 const PORT=+process.env.PORT||8787;
@@ -30,17 +31,19 @@ const server=http.createServer((req,res)=>{
     });
   }else if(url==='/health'){
     res.writeHead(200,{'Content-Type':'application/json'});
-    res.end(JSON.stringify(health(wss.clients.size+peers.clients.size,{online:wss.clients.size,waiting:waiting?1:0,matches:matches.size,peers:relay.size()})));
+    res.end(JSON.stringify(health(wss.clients.size+peers.clients.size+together.clients.size,{online:wss.clients.size,waiting:waiting?1:0,matches:matches.size,peers:relay.size(),rooms:rooms.rooms()})));
   }else{res.writeHead(404,{'Content-Type':'text/plain'});res.end('Not found');}
 });
 
 /* ---------------------------------------------------------------- websocket */
 const wss=new WebSocketServer({noServer:true,maxPayload:256*1024});
 const peers=new WebSocketServer({noServer:true,maxPayload:64*1024}),relay=createRelay();
+const together=new WebSocketServer({noServer:true,maxPayload:16*1024}),rooms=createRooms();
+protect(together,{beatMs:10000});together.on('connection',(ws,req)=>rooms.connection(ws,req));
 protect(wss,{beatMs:10000});protect(peers,{beatMs:10000});
 peers.on('connection',(ws,req)=>relay.connection(ws,req));
 server.on('upgrade',(req,socket,head)=>{
-  const to=(req.url||'/').split('?')[0]==='/peer'?peers:wss;
+  const at=(req.url||'/').split('?')[0],to=at==='/peer'?peers:at==='/room'?together:wss;
   to.handleUpgrade(req,socket,head,ws=>to.emit('connection',ws,req));
 });
 let waiting=null;                 // socket waiting for an opponent (any page version: newer pages fall back gracefully when the other side is older)
